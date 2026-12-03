@@ -73,7 +73,11 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "chore: update backup state"
           for attempt in 1 2 3 4 5; do
-            git pull --rebase --quiet origin "${GITHUB_REF_NAME}" && git push && exit 0
+            if git pull --rebase -X theirs --quiet origin "${GITHUB_REF_NAME}"; then
+              git push && exit 0
+            else
+              git rebase --abort 2>/dev/null || true
+            fi
             sleep $((attempt * 10))
           done
           exit 1
