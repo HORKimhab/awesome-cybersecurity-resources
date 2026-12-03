@@ -1,9 +1,10 @@
 import tempfile
 import unittest
+from urllib.parse import parse_qs
 from pathlib import Path
 
 from backup.archive_org import ArchiveOrgClient, ArchiveOrgConfig
-from backup.runner import Clients, Options, Runner, Settings
+from backup.runner import MAX_DEFERRALS, Clients, Options, Runner, Settings
 from backup.sources import Source
 from backup.state import BackupState
 from backup.telegram import TelegramClient, TelegramConfig
@@ -138,6 +139,26 @@ class RunnerTest(unittest.TestCase):
         self.runner([REPO], state=state).run(Options(limit=10))
         upload = self.server.calls("POST", f"/bot{TOKEN}/sendDocument")[0]
         self.assertIn(f'filename="owner-repo-{archived[:7]}.zip.enc"'.encode(), upload.body)
+
+    def test_web_post_goes_out_after_repeated_wayback_deferrals(self):
+        self.server.routes[("POST", "/save")] = [(429, {"message": "slow"})]
+        state = BackupState.load(self.state_path)
+        state.sync([WEB], now="2026-12-01T00:00:00Z")
+        for _ in range(MAX_DEFERRALS):
+            state.entries[WEB.url]["wayback"]["next_attempt_at"] = "2026-01-01T00:00:00Z"
+            self.assertEqual(state.entries[WEB.url]["telegram"]["status"], "pending")
+            self.runner([WEB], state=state).run(Options(limit=10))
+        self.assertEqual(state.entries[WEB.url]["telegram"]["status"], "success")
+        self.assertEqual(state.entries[WEB.url]["wayback"]["status"], "deferred")
+        post = parse_qs(self.server.calls("POST", f"/bot{TOKEN}/sendMessage")[0].body.decode())["text"][0]
+        self.assertNotIn("Wayback", post)
+
+    def test_web_waiting_on_deferred_wayback_is_not_planned(self):
+        state = BackupState.load(self.state_path)
+        state.sync([WEB], now="2026-12-01T00:00:00Z")
+        state.entries[WEB.url]["wayback"].update(status="deferred", deferrals=1, next_attempt_at="2099-01-01T00:00:00Z")
+        report = self.runner([WEB], state=state).run(Options(limit=10))
+        self.assertEqual(report.planned, [])
 
     def test_dry_run_makes_no_calls_and_writes_nothing(self):
         runner = self.runner([REPO, WEB])

@@ -24,6 +24,7 @@ from .wayback import WaybackClient, WaybackDeferred, WaybackError
 RETRY_LADDER = (3600, 6 * 3600, 24 * 3600, 72 * 3600)
 DEFERRED_DELAY = 3600
 MAX_ATTEMPTS = 5
+MAX_DEFERRALS = 6
 DONE = {"success", "skipped"}
 
 
@@ -101,11 +102,22 @@ class Runner:
             return {"wayback": self.wayback_available, "telegram": self.clients.telegram is not None}
         return {"archive": self.ia_available, "telegram": self.clients.telegram is not None}
 
+    def _wayback_settled(self, entry: dict) -> bool:
+        wayback = entry.get("wayback", {})
+        return (
+            wayback.get("status") in DONE
+            or self.clients.wayback is None
+            or int(wayback.get("attempts", 0)) >= MAX_ATTEMPTS
+            or int(wayback.get("deferrals", 0)) >= MAX_DEFERRALS
+        )
+
     def _work_stages(self, entry: dict, now: str) -> list[str]:
         stages = []
         for name, available in self._stage_clients(entry["kind"]).items():
             if available and _due(entry.get(name, {}), now):
                 stages.append(name)
+        if entry["kind"] == "web" and stages == ["telegram"] and not self.assume_all and not self._wayback_settled(entry):
+            return []
         return stages
 
     def plan(self, options: Options, now: str) -> list[str]:
@@ -196,8 +208,7 @@ class Runner:
                 outcomes.append(self._mark_failure(wayback, exc, deferred=True))
             except WaybackError as exc:
                 outcomes.append(self._mark_failure(wayback, exc))
-        wayback_settled = wayback.get("status") in DONE or not self.clients.wayback or int(wayback.get("attempts", 0)) >= MAX_ATTEMPTS
-        if "telegram" in stages and wayback_settled:
+        if "telegram" in stages and self._wayback_settled(entry):
             telegram = entry["telegram"]
             post = format_web_post(entry["name"], entry["section"], url, wayback.get("snapshot_url") or "")
             try:
