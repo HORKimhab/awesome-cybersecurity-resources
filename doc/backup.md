@@ -82,7 +82,7 @@ python3 scripts/backup_resources.py --no-telegram
 python3 -m unittest discover -s tests -t .
 ```
 
-Exit codes: `0` ok, `75` everything processed was deferred (treated as success in CI), `1` error.
+Exit codes: `0` some progress or nothing to do, `75` all processed work was deferred or archive.org is paused (treated as success in CI), `1` failures with no progress or an unexpected error.
 
 The workflow [`.github/workflows/backup-resources.yml`](../.github/workflows/backup-resources.yml) runs at minutes 17 and 47
 every hour (UTC), processes up to 20 sources, and commits only `data/backup/state.json`.

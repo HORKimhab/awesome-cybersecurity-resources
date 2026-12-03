@@ -85,6 +85,8 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(state.entries[REPO.url]["telegram"]["status"], "success")
         self.assertEqual(state.entries[REPO2.url]["telegram"]["status"], "success")
         self.assertEqual(report.deferred, 1)
+        report = self.runner([REPO, REPO2]).run(Options(limit=10, only="repo"))
+        self.assertTrue(report.blocked)
 
     def test_newest_sources_first_and_limit(self):
         state = BackupState.load(self.state_path)

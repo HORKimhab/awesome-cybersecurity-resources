@@ -26,6 +26,9 @@ DEFERRED_DELAY = 3600
 MAX_ATTEMPTS = 5
 MAX_DEFERRALS = 6
 DONE = {"success", "skipped"}
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_DEFERRED = 75
 
 
 @dataclass
@@ -60,6 +63,17 @@ class Report:
     progressed: int = 0
     deferred: int = 0
     failed: int = 0
+    blocked: bool = False
+
+
+def exit_code(report: Report) -> int:
+    if report.progressed:
+        return EXIT_OK
+    if report.failed:
+        return EXIT_ERROR
+    if report.deferred or (report.blocked and not report.processed):
+        return EXIT_DEFERRED
+    return EXIT_OK
 
 
 def _due(stage: dict, now: str) -> bool:
@@ -147,6 +161,9 @@ class Runner:
         if self.ia_available and backoff_active(self.state.ia_backoff, now):
             self.log(f"archive.org deferred until {self.state.ia_backoff['until']}")
             self.ia_available = False
+            report.blocked = any(
+                e.get("in_readme") and "archive" in e and _due(e["archive"], now) for e in self.state.entries.values()
+            )
         self.assume_all = options.dry_run
         report.planned = self.plan(options, now)
         if options.dry_run:

@@ -7,12 +7,11 @@ from collections import Counter
 from pathlib import Path
 
 from backup.config import clients_from_env, load_env_file, settings_from_env
-from backup.runner import Options, Runner
+from backup.runner import Options, Runner, exit_code
 from backup.sources import README_PATH, load_sources
 from backup.state import STATE_PATH, BackupState
 
 ROOT = Path(__file__).resolve().parent.parent
-EXIT_DEFERRED = 75
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -73,11 +72,9 @@ def main(argv: list[str] | None = None) -> int:
     report = runner.run(options)
     print(
         f"planned={len(report.planned)} processed={report.processed} progressed={report.progressed} "
-        f"deferred={report.deferred} failed={report.failed}"
+        f"deferred={report.deferred} failed={report.failed} blocked={report.blocked}"
     )
-    if report.processed and not report.progressed and report.deferred:
-        return EXIT_DEFERRED
-    return 0
+    return exit_code(report)
 
 
 if __name__ == "__main__":
