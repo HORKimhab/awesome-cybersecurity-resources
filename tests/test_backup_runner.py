@@ -4,6 +4,7 @@ from urllib.parse import parse_qs
 from pathlib import Path
 
 from backup.archive_org import ArchiveOrgClient, ArchiveOrgConfig
+from backup.github import GitHubClient
 from backup.runner import MAX_DEFERRALS, Clients, Options, Runner, Settings
 from backup.sources import Source
 from backup.state import BackupState
@@ -43,6 +44,7 @@ class RunnerTest(unittest.TestCase):
             archive=ArchiveOrgClient(ArchiveOrgConfig("ak", "sk", "", base, base, retries=1, retry_delay=0)),
             wayback=WaybackClient(WaybackConfig("ak", "sk", base, poll_interval=0, min_interval=0)),
             telegram=TelegramClient(TelegramConfig(TOKEN, "@chan", base, min_interval=0, retry_delay=0)) if telegram else None,
+            github=GitHubClient(api_base=base),
         )
 
     def runner(self, sources, clients=None, state=None):
@@ -161,6 +163,16 @@ class RunnerTest(unittest.TestCase):
         state.entries[WEB.url]["wayback"].update(status="deferred", deferrals=1, next_attempt_at="2099-01-01T00:00:00Z")
         report = self.runner([WEB], state=state).run(Options(limit=10))
         self.assertEqual(report.planned, [])
+
+    def test_oversized_repo_is_skipped_before_cloning(self):
+        self.server.on("GET", "/repos/owner/repo", (200, {"size": 5_000_000}))
+        self.remote = (self.root / "missing.git").as_uri()
+        self.runner([REPO]).run(Options(limit=10))
+        entry = BackupState.load(self.state_path).entries[REPO.url]
+        self.assertEqual(entry["archive"]["status"], "skipped")
+        self.assertIn("above limit", entry["archive"]["last_error"])
+        self.assertEqual(entry["telegram"]["status"], "success")
+        self.assertEqual(self.server.calls("POST", f"/bot{TOKEN}/sendDocument"), [])
 
     def test_dry_run_makes_no_calls_and_writes_nothing(self):
         runner = self.runner([REPO, WEB])

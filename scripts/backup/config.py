@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import MutableMapping
 
 from .archive_org import ArchiveOrgClient, ArchiveOrgConfig
+from .github import GitHubClient
 from .packager import DEFAULT_MAX_BYTES
 from .runner import Clients, Settings
 from .telegram import TelegramClient, TelegramConfig
@@ -62,7 +63,8 @@ def clients_from_env(env) -> Clients:
                 max_upload_bytes=_int(env, "TELEGRAM_MAX_UPLOAD_BYTES", 49_000_000),
             )
         )
-    return Clients(archive=archive, wayback=wayback, telegram=telegram)
+    github = GitHubClient(token=env.get("GITHUB_TOKEN", "") or env.get("GH_TOKEN", ""))
+    return Clients(archive=archive, wayback=wayback, telegram=telegram, github=github)
 
 
 def settings_from_env(env) -> Settings:

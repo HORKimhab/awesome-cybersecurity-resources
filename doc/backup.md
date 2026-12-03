@@ -35,7 +35,7 @@ Failure handling:
 - archive.org `503 Slow Down` pauses all archive.org uploads with a 1h → 6h → 24h ladder (`ia_backoff` in state).
 - Wayback rate limits defer the source by 1h and stop Wayback for the rest of the run.
 - Other failures retry after 1h, 6h, 24h, 72h; after 5 attempts the stage is left as `failed` for manual review.
-- Repositories above `BACKUP_MAX_REPO_BYTES` are marked `skipped` and only get a Telegram link post.
+- Repositories above `BACKUP_MAX_REPO_BYTES` (checked via the GitHub API before cloning, and again after) are marked `skipped` and only get a Telegram link post.
 
 ## Configuration
 
@@ -63,6 +63,7 @@ Local-only tuning variables (all optional):
 | `TELEGRAM_MAX_UPLOAD_BYTES` | `49000000` | Split threshold (Bot API limit is 50 MB) |
 | `TELEGRAM_UPLOAD_TIMEOUT_SECONDS` | `600` | Per-request timeout |
 | `TELEGRAM_UPLOAD_RETRIES` | `3` | Send attempts |
+| `GITHUB_TOKEN` | none (CI uses the built-in token) | Raises the GitHub API limit for the pre-clone size check |
 | `BACKUP_PASSWORD_HINT` | points to this doc | Password hint in item metadata and posts |
 | `BACKUP_MAX_REPO_BYTES` | `2147483648` | Larger repositories are skipped |
 | `BACKUP_WORK_DIR` | system temp dir | Clones and encrypted archives |

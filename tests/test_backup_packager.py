@@ -78,6 +78,19 @@ class PackagerTest(unittest.TestCase):
             self.assertEqual((link.external_attr >> 16) & 0o170000, 0o120000)
             self.assertEqual(archive.read(link), b"README.md")
 
+    def test_large_files_round_trip(self):
+        work = self.root / "src"
+        payload = os.urandom(3 * 1024 * 1024)
+        (work / "big.bin").write_bytes(payload)
+        git("add", ".", cwd=work)
+        git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "big", cwd=work)
+        git("push", "-q", str(self.root / "bare.git"), "HEAD:main", cwd=work)
+        package = package_repo(self.remote, "owner-repo", self.out, PASSWORD)
+        plain = self.root / "plain.zip"
+        decrypt(package.path, plain)
+        with zipfile.ZipFile(plain) as archive:
+            self.assertEqual(archive.read("owner-repo/big.bin"), payload)
+
     def test_rebuild_has_same_name_and_size(self):
         first = package_repo(self.remote, "owner-repo", self.out, PASSWORD)
         first.path.unlink()

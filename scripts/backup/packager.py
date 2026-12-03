@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 DEFAULT_MAX_BYTES = 2 * 1024**3
 CLONE_TIMEOUT = 1800
 FIXED_DATE = (1980, 1, 1, 0, 0, 0)
+COPY_CHUNK = 1024 * 1024
+ZIP64_THRESHOLD = 2**31
 
 
 class PackageError(RuntimeError):
@@ -108,9 +110,11 @@ def _zip(root: Path, files: list[Path], prefix: str, dest: Path) -> list[str]:
                     info.external_attr = (0o120777 << 16)
                     archive.writestr(info, os.readlink(path))
                     continue
-                mode = path.stat().st_mode & 0o777
-                info.external_attr = ((0o100000 | mode) << 16)
-                archive.writestr(info, path.read_bytes())
+                stat = path.stat()
+                info.external_attr = ((0o100000 | (stat.st_mode & 0o777)) << 16)
+                info.file_size = stat.st_size
+                with path.open("rb") as source, archive.open(info, "w", force_zip64=stat.st_size >= ZIP64_THRESHOLD) as target:
+                    shutil.copyfileobj(source, target, COPY_CHUNK)
             except OSError:
                 skipped.append(arcname)
     return skipped

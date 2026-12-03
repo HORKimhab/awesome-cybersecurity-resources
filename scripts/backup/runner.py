@@ -15,6 +15,7 @@ from .archive_org import (
     details_url,
     item_identifier,
 )
+from .github import GitHubClient
 from .packager import DEFAULT_MAX_BYTES, Package, PackageError, artifact_slug, clone_url, package_repo
 from .sources import Source
 from .state import BackupState
@@ -36,6 +37,7 @@ class Clients:
     archive: ArchiveOrgClient | None = None
     wayback: WaybackClient | None = None
     telegram: TelegramClient | None = None
+    github: GitHubClient | None = None
 
 
 @dataclass
@@ -263,6 +265,7 @@ class Runner:
         package: Package | None = None
         archived_sha = archive.get("sha") if archive.get("status") == "success" else None
         try:
+            self._check_remote_size(url)
             package = package_repo(
                 self.settings.clone_url_for(url),
                 slug,
@@ -296,6 +299,13 @@ class Runner:
         finally:
             package.path.unlink(missing_ok=True)
         return outcomes
+
+    def _check_remote_size(self, url: str) -> None:
+        if self.clients.github is None:
+            return
+        size = self.clients.github.repo_size_bytes(url)
+        if size is not None and size > self.settings.max_repo_bytes:
+            raise PackageError(f"repository is {size} bytes on GitHub, above limit {self.settings.max_repo_bytes}", skip=True)
 
     def _archive_success(self, stage: dict, identifier: str, filename: str, size: int, sha: str | None) -> str:
         if self.state.ia_backoff:
