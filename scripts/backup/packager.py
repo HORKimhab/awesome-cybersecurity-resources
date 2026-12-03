@@ -27,6 +27,7 @@ class Package:
     sha: str
     size: int
     skipped_files: tuple[str, ...] = ()
+    ref_missing: bool = False
 
 
 def _segments(source_url: str) -> list[str]:
@@ -66,6 +67,16 @@ def _clone(url: str, dest: Path) -> str:
     if head.returncode != 0:
         raise PackageError("clone has no commits")
     return head.stdout.strip()
+
+
+def _checkout(dest: Path, ref: str) -> str | None:
+    fetch = _run(["git", "fetch", "--quiet", "--depth", "1", "origin", ref], cwd=dest, timeout=CLONE_TIMEOUT)
+    if fetch.returncode != 0:
+        return None
+    checkout = _run(["git", "checkout", "--quiet", "--detach", "FETCH_HEAD"], cwd=dest)
+    if checkout.returncode != 0:
+        return None
+    return _run(["git", "rev-parse", "HEAD"], cwd=dest).stdout.strip()
 
 
 def _tree_files(root: Path) -> list[Path]:
@@ -121,11 +132,19 @@ def package_repo(
     output_dir: Path,
     password: str,
     max_bytes: int = DEFAULT_MAX_BYTES,
+    ref: str | None = None,
 ) -> Package:
     with tempfile.TemporaryDirectory(prefix="acr-backup-") as tmp:
         work = Path(tmp)
         checkout = work / "repo"
         sha = _clone(url, checkout)
+        ref_missing = False
+        if ref and not sha.startswith(ref):
+            pinned = _checkout(checkout, ref)
+            if pinned:
+                sha = pinned
+            else:
+                ref_missing = True
         files = _tree_files(checkout)
         size = _tree_size(files)
         if size > max_bytes:
@@ -137,4 +156,11 @@ def package_repo(
         output_dir.mkdir(parents=True, exist_ok=True)
         target = output_dir / filename
         _encrypt(plain, target, password)
-    return Package(path=target, filename=filename, sha=sha, size=target.stat().st_size, skipped_files=tuple(skipped))
+    return Package(
+        path=target,
+        filename=filename,
+        sha=sha,
+        size=target.stat().st_size,
+        skipped_files=tuple(skipped),
+        ref_missing=ref_missing,
+    )

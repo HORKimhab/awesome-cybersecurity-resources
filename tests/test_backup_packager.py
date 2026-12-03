@@ -26,7 +26,21 @@ def make_repo(root: Path) -> str:
     git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init", cwd=work)
     bare = root / "bare.git"
     git("clone", "-q", "--bare", str(work), str(bare), cwd=root)
+    git("config", "uploadpack.allowReachableSHA1InWant", "true", cwd=bare)
     return bare.as_uri()
+
+
+def add_commit(root: Path) -> str:
+    work = root / "src"
+    (work / "NEW.md").write_text("new\n")
+    git("add", ".", cwd=work)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "second", cwd=work)
+    git("push", "-q", str(root / "bare.git"), "HEAD:main", cwd=work)
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=work, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def head(root: Path) -> str:
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=root / "src", check=True, capture_output=True, text=True).stdout.strip()
 
 
 def decrypt(path: Path, out: Path):
@@ -69,6 +83,18 @@ class PackagerTest(unittest.TestCase):
         first.path.unlink()
         second = package_repo(self.remote, "owner-repo", self.out, PASSWORD)
         self.assertEqual((first.filename, first.size), (second.filename, second.size))
+
+    def test_packages_requested_commit_and_falls_back_to_head(self):
+        first = head(self.root)
+        second = add_commit(self.root)
+        package = package_repo(self.remote, "owner-repo", self.out, PASSWORD, ref=first)
+        self.assertEqual((package.sha, package.ref_missing), (first, False))
+        plain = self.root / "plain.zip"
+        decrypt(package.path, plain)
+        with zipfile.ZipFile(plain) as archive:
+            self.assertNotIn("owner-repo/NEW.md", archive.namelist())
+        fallback = package_repo(self.remote, "owner-repo", self.out, PASSWORD, ref="0" * 40)
+        self.assertEqual((fallback.sha, fallback.ref_missing), (second, True))
 
     def test_missing_repo_fails_and_oversized_repo_is_skipped(self):
         with self.assertRaises(PackageError) as missing:

@@ -9,7 +9,7 @@ from backup.state import BackupState
 from backup.telegram import TelegramClient, TelegramConfig
 from backup.wayback import WaybackClient, WaybackConfig
 from tests.fake_http import FakeServer
-from tests.test_backup_packager import make_repo
+from tests.test_backup_packager import add_commit, head, make_repo
 
 TOKEN = "1:t"
 REPO = Source("https://github.com/owner/repo", "github_repo", "Repo Tool", "Scanning")
@@ -128,6 +128,16 @@ class RunnerTest(unittest.TestCase):
             state.entries[WEB.url]["wayback"]["next_attempt_at"] = "2026-01-01T00:00:00Z"
         wayback = state.entries[WEB.url]["wayback"]
         self.assertEqual((wayback["status"], wayback["attempts"], wayback["deferrals"]), ("deferred", 0, 8))
+
+    def test_telegram_sends_the_commit_that_was_archived(self):
+        archived = head(self.root)
+        add_commit(self.root)
+        state = BackupState.load(self.state_path)
+        state.sync([REPO], now="2026-12-01T00:00:00Z")
+        state.entries[REPO.url]["archive"].update(status="success", sha=archived, file=f"owner-repo-{archived[:7]}.zip.enc")
+        self.runner([REPO], state=state).run(Options(limit=10))
+        upload = self.server.calls("POST", f"/bot{TOKEN}/sendDocument")[0]
+        self.assertIn(f'filename="owner-repo-{archived[:7]}.zip.enc"'.encode(), upload.body)
 
     def test_dry_run_makes_no_calls_and_writes_nothing(self):
         runner = self.runner([REPO, WEB])

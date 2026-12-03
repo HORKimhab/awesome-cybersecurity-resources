@@ -233,6 +233,7 @@ class Runner:
         if not (need_archive or need_telegram):
             return outcomes
         package: Package | None = None
+        archived_sha = archive.get("sha") if archive.get("status") == "success" else None
         try:
             package = package_repo(
                 self.settings.clone_url_for(url),
@@ -240,6 +241,7 @@ class Runner:
                 self.settings.work_dir,
                 self.settings.password,
                 self.settings.max_repo_bytes,
+                ref=archived_sha,
             )
         except PackageError as exc:
             if exc.skip:
@@ -255,6 +257,8 @@ class Runner:
                 outcomes.append(self._mark_failure(telegram, exc))
             return outcomes
         try:
+            if package.ref_missing:
+                self.log(f"{url}: archived commit {archived_sha} unavailable, sending HEAD {package.sha[:7]}")
             if package.skipped_files:
                 self.log(f"{url}: skipped unreadable files {list(package.skipped_files)[:5]}")
             if need_archive:
