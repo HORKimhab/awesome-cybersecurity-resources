@@ -37,6 +37,37 @@ Advanced password recovery (see https://example.org/inline).
 """
 
 
+MARKDOWN = """## Scanning
+
+### A
+
+- GitHub: [https://github.com/drtychai/wordlists](https://github.com/drtychai/wordlists)
+
+### B
+
+- GitHub: [**screetsec/TheFatRat**](https://github.com/screetsec/TheFatRat)
+
+### C
+
+- [https://github.com/ffuf/ffuf](https://github.com/ffuf/ffuf)
+- Docs: [site](https://example.org/docs/)
+"""
+
+
+class MarkdownLinkTest(unittest.TestCase):
+    def test_markdown_link_lines_are_sources(self):
+        sources = {s.url: s.name for s in extract_sources(MARKDOWN)}
+        self.assertEqual(
+            sources,
+            {
+                "https://github.com/drtychai/wordlists": "A",
+                "https://github.com/screetsec/thefatrat": "B",
+                "https://github.com/ffuf/ffuf": "C",
+                "https://example.org/docs": "C",
+            },
+        )
+
+
 class ExtractSourcesTest(unittest.TestCase):
     def setUp(self):
         self.sources = {s.url: s for s in extract_sources(README)}

@@ -15,7 +15,9 @@ GITHUB_RESERVED = {
     "about", "apps", "collections", "enterprise", "events", "explore", "features", "login",
     "marketplace", "orgs", "pricing", "security", "settings", "sponsors", "topics", "users",
 }
-LINK_LINE = re.compile(r"^-\s+(?:(?P<label>[^:\n]+?):\s+)?(?P<url>https?://\S+)\s*$")
+LINK_LINE = re.compile(
+    r"^-\s+(?:(?P<label>[^:\n\[]+?):\s+)?(?:\[[^\]]*\]\((?P<md>https?://[^)\s]+)\)|(?P<url>https?://\S+))\s*$"
+)
 GIST_ID = re.compile(r"^[0-9a-f]{20,}$")
 
 
@@ -66,7 +68,7 @@ def extract_sources(text: str) -> list[Source]:
         match = LINK_LINE.match(line.strip())
         if not match or (match["label"] or "").strip().lower() in EXCLUDED_LABELS:
             continue
-        normalized = normalize(match["url"])
+        normalized = normalize(match["md"] or match["url"])
         if normalized is None:
             continue
         url, kind = normalized
