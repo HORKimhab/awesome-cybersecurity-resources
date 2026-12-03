@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Token-cheap helper for manually curating README.md.
+import json
+import os
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+USAGE = """Token-cheap helper for manually curating README.md.
 
   curate.py prep URL [URL ...]   sections + duplicate check + GitHub metadata (JSON)
   curate.py add < entries.json   insert entries at the end of their sections
@@ -10,13 +18,6 @@ Entry JSON for `add` (list):
    "links": {"GitHub": "...", "Official site": "...", "Documentation": "..."},
    "topics": ["a", "b"]}
 """
-import json
-import os
-import re
-import subprocess
-import sys
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 README = Path(os.environ.get("CURATE_README") or Path(__file__).resolve().parent.parent / "README.md")
 PROTECTED = {"Donate"}
@@ -43,7 +44,6 @@ def sections(lines):
 
 
 def index(lines):
-    """Map normalized URL / lowercased title -> 'line N: ### Title (## Section)'."""
     idx, sec, title, tline = {}, None, None, 0
     for i, l in enumerate(lines):
         if l.startswith("## "):
@@ -140,7 +140,6 @@ def cmd_add():
             if not e.get("new_section"):
                 report.append(f"⚠ {e['name']}: no section '{sec}' (set new_section: true to create)")
                 continue
-            # new section goes after the section named in "after", else at end of file
             after = e.get("after")
             apos = next((k for k, (_, s) in enumerate(secs) if s == after), None)
             end = secs[apos + 1][0] if apos is not None and apos + 1 < len(secs) else len(lines)
@@ -174,7 +173,7 @@ def cmd_find(text):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in {"prep", "add", "find"}:
-        sys.exit(__doc__)
+        sys.exit(USAGE)
     cmd = sys.argv[1]
     if cmd == "prep":
         cmd_prep(sys.argv[2:])

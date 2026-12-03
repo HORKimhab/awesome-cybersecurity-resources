@@ -54,6 +54,23 @@ GitHub Actions (`Settings → Secrets and variables → Actions`):
 | `ARCHIVE_ORG_COLLECTION` | variable | no | Collection identifier you may upload into |
 | `BACKUP_LIMIT` | variable | no | Sources per scheduled run (default 20) |
 
+Local-only tuning variables (all optional):
+
+| Name | Default | Purpose |
+|---|---|---|
+| `ARCHIVE_ORG_UPLOAD_TIMEOUT_SECONDS` | `1800` | Per-upload timeout |
+| `ARCHIVE_ORG_UPLOAD_RETRIES` | `3` | Upload attempts |
+| `TELEGRAM_MAX_UPLOAD_BYTES` | `49000000` | Split threshold (Bot API limit is 50 MB) |
+| `TELEGRAM_UPLOAD_TIMEOUT_SECONDS` | `600` | Per-request timeout |
+| `TELEGRAM_UPLOAD_RETRIES` | `3` | Send attempts |
+| `BACKUP_PASSWORD_HINT` | points to this doc | Password hint in item metadata and posts |
+| `BACKUP_MAX_REPO_BYTES` | `2147483648` | Larger repositories are skipped |
+| `BACKUP_WORK_DIR` | system temp dir | Clones and encrypted archives |
+
+Getting credentials:
+- archive.org S3 keys: https://archive.org/account/s3.php
+- Telegram: create a bot with BotFather and add it as an admin of the channel or group. `TELEGRAM_CHAT_ID` is `@channel_name` for public channels or the numeric `-100…` id for private chats.
+
 ## Commands
 
 ```sh
