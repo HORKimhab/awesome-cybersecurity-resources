@@ -1,0 +1,79 @@
+name: Backup Resources
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+    - cron: "47 * * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Maximum number of sources to process
+        required: false
+        default: "20"
+      only:
+        description: Restrict to repo or web sources (empty for both)
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup-resources
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Run backup tests
+        run: python3 -m unittest discover -s tests -t .
+
+      - name: Back up resources
+        env:
+          ARCHIVE_ORG_ACCESS_KEY: ${{ secrets.ARCHIVE_ORG_ACCESS_KEY }}
+          ARCHIVE_ORG_SECRET_KEY: ${{ secrets.ARCHIVE_ORG_SECRET_KEY }}
+          ARCHIVE_ORG_COLLECTION: ${{ vars.ARCHIVE_ORG_COLLECTION }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BACKUP_ARCHIVE_PASSWORD: ${{ secrets.BACKUP_ARCHIVE_PASSWORD }}
+          BACKUP_WORK_DIR: ${{ runner.temp }}/acr-backup
+          LIMIT: ${{ github.event.inputs.limit || vars.BACKUP_LIMIT || '20' }}
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          set +e
+          args=(--limit "$LIMIT" --max-minutes 100)
+          if [ -n "$ONLY" ]; then args+=(--only "$ONLY"); fi
+          python3 scripts/backup_resources.py "${args[@]}"
+          status=$?
+          python3 scripts/backup_resources.py --stats >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 75 ]; then
+            echo "All processed work was deferred; will retry on the next run."
+            exit 0
+          fi
+          exit "$status"
+
+      - name: Commit backup state
+        if: always()
+        run: |
+          [ -f data/backup/state.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backup/state.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: update backup state"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase --quiet origin "${GITHUB_REF_NAME}" && git push && exit 0
+            sleep $((attempt * 10))
+          done
+          exit 1
