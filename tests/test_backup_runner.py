@@ -118,6 +118,17 @@ class RunnerTest(unittest.TestCase):
         report = self.runner([REPO], clients=self.clients(telegram=False)).run(Options(limit=10))
         self.assertEqual(report.processed, 0)
 
+    def test_deferrals_do_not_exhaust_retry_attempts(self):
+        state = BackupState.load(self.state_path)
+        state.sync([WEB], now="2026-12-01T00:00:00Z")
+        for _ in range(8):
+            self.server.routes[("POST", "/save")] = [(429, {"message": "slow"})]
+            runner = self.runner([WEB], clients=self.clients(telegram=False), state=state)
+            runner.run(Options(limit=10))
+            state.entries[WEB.url]["wayback"]["next_attempt_at"] = "2026-01-01T00:00:00Z"
+        wayback = state.entries[WEB.url]["wayback"]
+        self.assertEqual((wayback["status"], wayback["attempts"], wayback["deferrals"]), ("deferred", 0, 8))
+
     def test_dry_run_makes_no_calls_and_writes_nothing(self):
         runner = self.runner([REPO, WEB])
         report = runner.run(Options(limit=10, dry_run=True))

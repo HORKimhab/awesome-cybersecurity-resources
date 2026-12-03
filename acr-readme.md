@@ -13,6 +13,9 @@ This repository stores curated cybersecurity resources gathered from the interne
 - [`.agents/skills/cybersecurity-resource-curator/`](.agents/skills/cybersecurity-resource-curator/): automatically loaded resource-curation workflow
 - [`scripts/discover_resources.py`](scripts/discover_resources.py): local discovery automation
 - [`.github/workflows/discover-resources.yml`](.github/workflows/discover-resources.yml): scheduled GitHub Actions job
+- [`scripts/backup_resources.py`](scripts/backup_resources.py) + [`scripts/backup/`](scripts/backup/): Internet Archive and Telegram backups
+- [`data/backup/state.json`](data/backup/state.json): backup state
+- [`.github/workflows/backup-resources.yml`](.github/workflows/backup-resources.yml): scheduled backup job
 
 ## Workflow
 
@@ -51,6 +54,20 @@ Notes:
 - GitHub scheduled workflows run only from the repository default branch
 - GitHub scheduled workflows may still be delayed occasionally under load
 - repository search quality depends on GitHub metadata and the configured search queries
+
+## Backups
+
+Every resource in `README.md` is mirrored so it survives takedowns:
+- GitHub repositories and gists: encrypted zip uploaded to the Internet Archive (item `acr-<owner>-<repo>`) and sent to Telegram
+- other links: Wayback Machine snapshot and a Telegram post
+
+Archive password (public, used only to avoid automated takedowns): `awesome-cybersecurity-resources`
+
+```sh
+openssl enc -d -aes-256-cbc -pbkdf2 -in owner-repo-abc1234.zip.enc -out owner-repo-abc1234.zip
+```
+
+Setup, secrets, and commands: [`doc/backup.md`](doc/backup.md). Template config: [`.env.example`](.env.example).
 
 ## License
 

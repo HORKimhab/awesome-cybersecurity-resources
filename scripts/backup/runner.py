@@ -165,8 +165,13 @@ class Runner:
         return "success"
 
     def _mark_failure(self, stage: dict, error: Exception | str, deferred: bool = False) -> str:
-        stage["attempts"] = int(stage.get("attempts", 0)) + 1
-        delay = DEFERRED_DELAY if deferred else RETRY_LADDER[min(stage["attempts"], len(RETRY_LADDER)) - 1]
+        if deferred:
+            stage["deferrals"] = int(stage.get("deferrals", 0)) + 1
+            stage.setdefault("attempts", 0)
+            delay = DEFERRED_DELAY
+        else:
+            stage["attempts"] = int(stage.get("attempts", 0)) + 1
+            delay = RETRY_LADDER[min(stage["attempts"], len(RETRY_LADDER)) - 1]
         status = "deferred" if deferred else "failed"
         stage.update(status=status, last_error=str(error)[:500], next_attempt_at=clock.shift(self.now(), delay))
         return status
