@@ -95,6 +95,46 @@ def format_web_post(name: str, section: str, url: str, snapshot_url: str) -> str
     return "\n".join(lines)
 
 
+def _safe_cut(text: str, limit: int) -> int:
+    cut = limit
+    open_tag = text.rfind("<", 0, cut)
+    if open_tag > text.rfind(">", 0, cut):
+        cut = open_tag
+    amp = text.rfind("&", 0, cut)
+    if amp != -1 and text.find(";", amp, cut) == -1 and cut - amp <= 10:
+        cut = amp
+    return cut or limit
+
+
+def split_html(text: str, limit: int = MAX_MESSAGE) -> list[str]:
+    chunks: list[str] = []
+    current = ""
+    for line in text.split("\n"):
+        while len(line) > limit:
+            if current:
+                chunks.append(current)
+                current = ""
+            cut = _safe_cut(line, limit)
+            chunks.append(line[:cut])
+            line = line[cut:]
+        candidate = f"{current}\n{line}" if current else line
+        if len(candidate) > limit:
+            chunks.append(current)
+            current = line
+        else:
+            current = candidate
+    if current or not chunks:
+        chunks.append(current)
+    return chunks
+
+
+def plain_caption(text: str, limit: int = MAX_CAPTION) -> str:
+    escaped = escape(text, quote=False)
+    if len(escaped) <= limit:
+        return escaped
+    return escaped[: _safe_cut(escaped, limit)]
+
+
 def _decode(status: int, body: bytes) -> dict:
     try:
         payload = json.loads(body.decode("utf-8"))
@@ -175,7 +215,7 @@ class TelegramClient:
         safe_name = path.name.replace('"', "'").replace("\r", "").replace("\n", "")
         fields = {
             "chat_id": str(self.config.chat_id),
-            "caption": caption[:MAX_CAPTION],
+            "caption": plain_caption(caption),
             "parse_mode": "HTML",
             "disable_content_type_detection": "true",
         }
@@ -206,8 +246,7 @@ class TelegramClient:
 
     def send_text(self, text: str) -> list[int]:
         ids = []
-        for start in range(0, max(len(text), 1), MAX_MESSAGE):
-            chunk = text[start : start + MAX_MESSAGE]
+        for chunk in split_html(text):
             fields = {
                 "chat_id": str(self.config.chat_id),
                 "text": chunk,

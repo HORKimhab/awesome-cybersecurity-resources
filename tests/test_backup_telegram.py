@@ -100,6 +100,27 @@ class TelegramTest(unittest.TestCase):
         self.assertIn("https://example.org/?a=1&amp;b=2", web)
         self.assertIn("https://web.archive.org/web/1/x", web)
 
+    def test_document_caption_is_plain_text_escaped_and_bounded(self):
+        self.file.write_bytes(b"z")
+        self.server.on("POST", f"/bot{TOKEN}/sendDocument", ok(1), ok(2))
+        self.client.send_document(self.file, "A & <B>")
+        self.assertIn(b"A &amp; &lt;B&gt;", self.server.calls("POST")[0].body)
+        self.client.send_document(self.file, "&" * 2000)
+        body = self.server.calls("POST")[1].body.decode()
+        caption = body.split('name="caption"\r\n\r\n', 1)[1].split("\r\n", 1)[0]
+        self.assertLessEqual(len(caption), 1024)
+        self.assertTrue(caption.endswith("&amp;"))
+
+    def test_long_html_splits_on_line_boundaries(self):
+        self.server.on("POST", f"/bot{TOKEN}/sendMessage", ok(1), ok(2))
+        line = "<b>" + "x" * 90 + "</b> &amp;"
+        self.client.send_text("\n".join([line] * 50))
+        texts = [parse_qs(c.body.decode())["text"][0] for c in self.server.calls("POST")]
+        self.assertEqual(len(texts), 2)
+        for text in texts:
+            self.assertLessEqual(len(text), 4096)
+            self.assertTrue(all(part == line for part in text.split("\n")))
+
     def test_message_links(self):
         self.assertEqual(message_link("@acr_backup", 7), "https://t.me/acr_backup/7")
         self.assertEqual(message_link("-1001234567890", 7), "https://t.me/c/1234567890/7")
