@@ -2,6 +2,9 @@
 
 `scripts/backup_resources.py` mirrors every resource listed in `README.md` so that it survives takedowns.
 
+> **Archive password:** `awesome-cybersecurity-resources`
+> Use it to decrypt the `.zip.enc` files from archive.org or Telegram. See [Decrypting an archive](#decrypting-an-archive).
+
 | Source kind | Internet Archive | Telegram |
 |---|---|---|
 | GitHub repository / gist | Encrypted zip uploaded as an archive.org item `acr-<owner>-<repo>` (`acr-gist-<id>`) | Metadata post + the encrypted zip (split into parts above 49 MB) |
