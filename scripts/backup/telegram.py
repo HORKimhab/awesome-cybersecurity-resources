@@ -11,6 +11,8 @@ from html import escape
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+from .progress import SILENT, TrackedReader
+
 MAX_MESSAGE = 4096
 MAX_CAPTION = 1024
 CHUNK = 1024 * 1024
@@ -169,6 +171,7 @@ class TelegramClient:
     def __init__(self, config: TelegramConfig) -> None:
         self.config = config
         self._last_send = 0.0
+        self.progress = SILENT
 
     def _connection(self) -> http.client.HTTPConnection:
         parts = urlsplit(self.config.base)
@@ -210,7 +213,7 @@ class TelegramClient:
         finally:
             connection.close()
 
-    def _post_document(self, path: Path, caption: str) -> dict:
+    def _post_document(self, path: Path, caption: str, label: str) -> dict:
         boundary = f"----acr-{uuid.uuid4().hex}"
         safe_name = path.name.replace('"', "'").replace("\r", "").replace("\n", "")
         fields = {
@@ -235,12 +238,13 @@ class TelegramClient:
             connection.putheader("Content-Length", str(len(head) + path.stat().st_size + len(tail)))
             connection.endheaders()
             connection.send(head)
-            with path.open("rb") as handle:
-                while chunk := handle.read(CHUNK):
+            with path.open("rb") as handle, self.progress.step(label, path.stat().st_size) as step:
+                body = TrackedReader(handle, step, "waiting for server")
+                while chunk := body.read(CHUNK):
                     connection.send(chunk)
-            connection.send(tail)
-            response = connection.getresponse()
-            return _decode(response.status, response.read())
+                connection.send(tail)
+                response = connection.getresponse()
+                return _decode(response.status, response.read())
         finally:
             connection.close()
 
@@ -257,8 +261,8 @@ class TelegramClient:
             ids.append(int(result.get("message_id", 0)))
         return ids
 
-    def send_document(self, path: Path, caption: str) -> int:
-        result = self._with_retries(lambda: self._post_document(path, caption))
+    def send_document(self, path: Path, caption: str, label: str = "Sending to Telegram") -> int:
+        result = self._with_retries(lambda: self._post_document(path, caption, label))
         return int(result.get("message_id", 0))
 
     def part_count(self, path: Path) -> int:
@@ -272,6 +276,7 @@ class TelegramClient:
         with tempfile.TemporaryDirectory(prefix="acr-telegram-") as tmp:
             parts = _split(path, Path(tmp), self.config.max_upload_bytes)
             for index, part in enumerate(parts, 1):
-                ids.append(self.send_document(part, f"{caption} (part {index}/{len(parts)})"))
+                position = f"part {index}/{len(parts)}"
+                ids.append(self.send_document(part, f"{caption} ({position})", f"Sending to Telegram {position}"))
                 part.unlink()
         return ids

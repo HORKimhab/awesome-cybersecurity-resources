@@ -86,6 +86,9 @@ python3 scripts/backup_resources.py --no-telegram
 python3 -m unittest discover -s tests -t .
 ```
 
+In a terminal, each step (clone, zip, encrypt, upload) shows a live progress line with the elapsed time. Bars are hidden
+when stderr is not a terminal, as in GitHub Actions. Every source ends with one result line per stage.
+
 Exit codes: `0` some progress or nothing to do, `75` all processed work was deferred or archive.org is paused (treated as success in CI), `1` failures with no progress or an unexpected error.
 
 The workflow [`.github/workflows/backup-resources.yml`](../.github/workflows/backup-resources.yml) runs at minutes 17 and 47

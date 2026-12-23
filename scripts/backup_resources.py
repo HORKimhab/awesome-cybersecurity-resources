@@ -7,6 +7,7 @@ from collections import Counter
 from pathlib import Path
 
 from backup.config import clients_from_env, load_env_file, settings_from_env
+from backup.progress import Progress
 from backup.runner import Options, Runner, exit_code
 from backup.sources import README_PATH, load_sources
 from backup.state import STATE_PATH, BackupState
@@ -56,7 +57,9 @@ def main(argv: list[str] | None = None) -> int:
         if client is None:
             print(f"{name} stage disabled (missing configuration or flag)")
     state = BackupState.load(args.state)
-    runner = Runner(state, args.state, load_sources(args.readme), clients, settings_from_env(env))
+    runner = Runner(
+        state, args.state, load_sources(args.readme), clients, settings_from_env(env), progress=Progress()
+    )
     options = Options(
         limit=args.limit,
         only=args.only,

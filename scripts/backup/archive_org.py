@@ -11,6 +11,7 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from . import clock
+from .progress import SILENT, TrackedReader
 
 BACKOFF_LADDER = (3600, 6 * 3600, 24 * 3600)
 USER_AGENT = "awesome-cybersecurity-resources-backup"
@@ -79,6 +80,7 @@ def _header_value(value: str) -> str:
 class ArchiveOrgClient:
     def __init__(self, config: ArchiveOrgConfig) -> None:
         self.config = config
+        self.progress = SILENT
 
     def find_existing(self, identifier: str) -> tuple[str, int] | None:
         request = Request(
@@ -119,8 +121,10 @@ class ArchiveOrgClient:
 
     def _put(self, identifier: str, path: Path, metadata: dict, with_collection: bool) -> None:
         url = f"{self.config.s3_base}/{quote(identifier)}/{quote(path.name)}"
-        with path.open("rb") as handle:
-            request = Request(url, data=handle, method="PUT", headers=self._headers(path, metadata, with_collection))
+        size = path.stat().st_size
+        with path.open("rb") as handle, self.progress.step("Uploading to archive.org", size) as step:
+            body = TrackedReader(handle, step, "waiting for server")
+            request = Request(url, data=body, method="PUT", headers=self._headers(path, metadata, with_collection))
             with urlopen(request, timeout=self.config.timeout) as response:
                 response.read()
 

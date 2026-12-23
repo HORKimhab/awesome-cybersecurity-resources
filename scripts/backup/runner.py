@@ -17,6 +17,7 @@ from .archive_org import (
 )
 from .github import GitHubClient
 from .packager import DEFAULT_MAX_BYTES, Package, PackageError, artifact_slug, clone_url, package_repo
+from .progress import SILENT, Progress
 from .sources import Source
 from .state import BackupState
 from .telegram import TelegramClient, TelegramError, format_repo_post, format_web_post, message_link
@@ -99,6 +100,7 @@ class Runner:
         settings: Settings,
         now: Callable[[], str] = clock.now_iso,
         log: Callable[..., None] = print,
+        progress: Progress = SILENT,
     ) -> None:
         self.state = state
         self.state_path = state_path
@@ -107,6 +109,10 @@ class Runner:
         self.settings = settings
         self.now = now
         self.log = log
+        self.progress = progress
+        for client in (clients.archive, clients.telegram):
+            if client is not None:
+                client.progress = progress
         self.ia_available = clients.archive is not None
         self.wayback_available = clients.wayback is not None
         self.assume_all = False
@@ -174,12 +180,13 @@ class Runner:
                 self.log(f"would process {url} [{', '.join(self._work_stages(entry, now))}]")
             return report
         started = time.monotonic()
-        for url in report.planned:
+        for index, url in enumerate(report.planned, 1):
             if options.max_seconds is not None and time.monotonic() - started > options.max_seconds:
                 self.log("time budget reached, stopping")
                 break
             entry = self.state.entries[url]
-            outcomes = self._process(url, entry)
+            outcomes = self._process(url, entry, f"[{index}/{len(report.planned)}] ")
+            self._log_result(entry)
             self.state.save(self.state_path)
             report.processed += 1
             if "success" in outcomes:
@@ -207,10 +214,18 @@ class Runner:
         stage.update(status=status, last_error=str(error)[:500], next_attempt_at=clock.shift(self.now(), delay))
         return status
 
-    def _process(self, url: str, entry: dict) -> list[str]:
+    def _log_result(self, entry: dict) -> None:
+        for name in ("archive", "wayback", "telegram"):
+            stage = entry.get(name)
+            if not stage:
+                continue
+            error = stage.get("last_error")
+            self.log(f"  {name}: {stage.get('status', 'pending')}" + (f" ({error})" if error else ""))
+
+    def _process(self, url: str, entry: dict, prefix: str = "") -> list[str]:
         now = self.now()
         stages = self._work_stages(entry, now)
-        self.log(f"processing {url} [{', '.join(stages)}]")
+        self.log(f"{prefix}processing {url} [{', '.join(stages)}]")
         if entry["kind"] == "web":
             return self._process_web(url, entry, stages)
         return self._process_repo(url, entry, stages)
@@ -220,7 +235,8 @@ class Runner:
         wayback = entry["wayback"]
         if "wayback" in stages:
             try:
-                snapshot = self.clients.wayback.capture(url)
+                with self.progress.step("Capturing in Wayback"):
+                    snapshot = self.clients.wayback.capture(url)
                 outcomes.append(self._mark_success(wayback, snapshot_url=snapshot))
             except WaybackDeferred as exc:
                 self.wayback_available = False
@@ -273,6 +289,7 @@ class Runner:
                 self.settings.password,
                 self.settings.max_repo_bytes,
                 ref=archived_sha,
+                progress=self.progress,
             )
         except PackageError as exc:
             if exc.skip:
