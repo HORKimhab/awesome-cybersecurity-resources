@@ -56,6 +56,17 @@ class WaybackTest(unittest.TestCase):
         with self.assertRaisesRegex(WaybackError, "bad url"):
             self.client.capture(URL)
 
+    def test_recent_capture_returns_existing_snapshot(self):
+        self.server.on("POST", "/save", (200, {"message": "The same snapshot had been made 270 hours ago."}))
+        self.server.on("GET", "/cdx/search/cdx", (200, [["timestamp", "original"], ["20261212010308", f"{URL}/"]]))
+        self.assertEqual(self.client.capture(URL), f"https://web.archive.org/web/20261212010308/{URL}/")
+
+    def test_recent_capture_without_usable_snapshot_raises(self):
+        self.server.on("POST", "/save", (200, {"message": "The same snapshot had been made 270 hours ago."}))
+        self.server.on("GET", "/cdx/search/cdx", (200, []))
+        with self.assertRaisesRegex(WaybackError, "same snapshot"):
+            self.client.capture(URL)
+
 
 if __name__ == "__main__":
     unittest.main()

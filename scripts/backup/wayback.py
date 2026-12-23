@@ -16,6 +16,7 @@ DEFERRED_STATUSES = {
     "error:too-many-requests",
     "error:celery",
 }
+ALREADY_CAPTURED = "same snapshot had been made"
 
 
 class WaybackError(RuntimeError):
@@ -43,7 +44,7 @@ class WaybackClient:
         self.config = config
         self._last_submit = 0.0
 
-    def _request(self, path: str, data: bytes | None = None) -> dict:
+    def _request(self, path: str, data: bytes | None = None) -> dict | list:
         headers = {
             "Accept": "application/json",
             "Authorization": f"LOW {self.config.access_key}:{self.config.secret_key}",
@@ -72,6 +73,16 @@ class WaybackClient:
             time.sleep(wait)
         self._last_submit = time.monotonic()
 
+    def _latest_snapshot(self, url: str) -> str | None:
+        query = urlencode(
+            {"url": url, "output": "json", "fl": "timestamp,original", "filter": "statuscode:[23]..", "limit": "-1"}
+        )
+        rows = self._request(f"/cdx/search/cdx?{query}")
+        if not isinstance(rows, list) or len(rows) < 2:
+            return None
+        timestamp, original = rows[-1]
+        return f"https://web.archive.org/web/{timestamp}/{original}"
+
     def capture(self, url: str) -> str:
         self._pace()
         form = urlencode(
@@ -87,6 +98,10 @@ class WaybackClient:
         if not job_id:
             status_ext = str(submitted.get("status_ext") or "")
             message = submitted.get("message") or status_ext or "no job_id returned"
+            if ALREADY_CAPTURED in str(message):
+                snapshot = self._latest_snapshot(url)
+                if snapshot:
+                    return snapshot
             if status_ext in DEFERRED_STATUSES:
                 raise WaybackDeferred(str(message))
             raise WaybackError(str(message))
